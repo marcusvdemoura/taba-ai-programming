@@ -1,0 +1,87 @@
+import csv
+import os
+import sqlite3
+import urllib.request
+
+# URL for the raw collisions CSV file (starting with collision_raw only for now)
+collision_raw = "https://data.dft.gov.uk/road-accidents-safety-data/dft-road-casualty-statistics-collision-2024.csv"
+# vehicles_raw = "https://data.dft.gov.uk/road-accidents-safety-data/dft-road-casualty-statistics-vehicle-2024.csv"
+# casualties_raw = "https://data.dft.gov.uk/road-accidents-safety-data/dft-road-casualty-statistics-casualty-2024.csv"
+
+# Save the CSV and SQLite database in root folder
+folder = os.path.dirname(__file__)
+csv_path = os.path.join(folder, "collisions.csv")
+db_path = os.path.join(folder, "collisions.db")
+
+# Download the CSV file
+print("Downloading raw collisions file")
+with urllib.request.urlopen(collision_raw) as response:
+    csv_bytes = response.read()
+
+with open(csv_path, "wb") as file:
+    file.write(csv_bytes)
+
+print("Saved CSV to file:", csv_path)
+
+# Connecting to SQLite. It will create the db file if don't exist
+connection = sqlite3.connect(db_path)
+cursor = connection.cursor()
+
+# Creates collisions table
+cursor.execute("DROP TABLE IF EXISTS collisions")
+cursor.execute("""
+    CREATE TABLE collisions (
+        collision_index TEXT PRIMARY KEY,
+        collision_ref_no TEXT,
+        police_force INTEGER,
+        collision_severity INTEGER,
+        number_of_vehicles INTEGER,
+        number_of_casualties INTEGER,
+        date TEXT
+    )
+""")
+
+# Reads the CSV and adds each row using a simple for loop. We're only mapping collision_index, collision_ref_no, police_force, 
+# collision_severity, number_of_vehicles number_of_casualties
+print("Loading data to SQLite...")
+row_count = 0
+
+with open(csv_path, "r", encoding="utf-8-sig", newline="") as csv_file:
+    reader = csv.DictReader(csv_file)
+
+    for row in reader:
+        collision_index = row["collision_index"]
+        collision_ref_no = row["collision_ref_no"]
+        police_force = int(row["police_force"])
+        collision_severity = int(row["collision_severity"])
+        number_of_vehicles = int(row["number_of_vehicles"])
+        number_of_casualties = int(row["number_of_casualties"])
+        date = row["date"]
+
+        cursor.execute(
+            """
+            INSERT INTO collisions (
+                collision_index,
+                collision_ref_no,
+                police_force,
+                collision_severity,
+                number_of_vehicles,
+                number_of_casualties,
+                date
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                collision_index,
+                collision_ref_no,
+                police_force,
+                collision_severity,
+                number_of_vehicles,
+                number_of_casualties,
+                date,
+            ),
+        )
+        row_count = row_count + 1
+
+# Save changes and close db
+connection.commit()
+connection.close()
