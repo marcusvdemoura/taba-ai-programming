@@ -2,16 +2,22 @@ import csv
 import os
 import sqlite3
 import urllib.request
+import pandas as pand
+
+
+
 
 # URL for the raw collisions CSV file (starting with collision_raw only for now)
 collision_raw = "https://data.dft.gov.uk/road-accidents-safety-data/dft-road-casualty-statistics-collision-2024.csv"
-# vehicles_raw = "https://data.dft.gov.uk/road-accidents-safety-data/dft-road-casualty-statistics-vehicle-2024.csv"
+vehicles_raw = "https://data.dft.gov.uk/road-accidents-safety-data/dft-road-casualty-statistics-vehicle-2024.csv"
 # casualties_raw = "https://data.dft.gov.uk/road-accidents-safety-data/dft-road-casualty-statistics-casualty-2024.csv"
 
 # Save the CSV and SQLite database in root folder
 folder = os.path.dirname(__file__)
 csv_path = os.path.join(folder, "collisions.csv")
+vehicles_csv_path = os.path.join(folder, "vehicles.csv")
 db_path = os.path.join(folder, "collisions.db")
+
 
 # Download the CSV file
 print("Downloading raw collisions file")
@@ -22,6 +28,17 @@ with open(csv_path, "wb") as file:
     file.write(csv_bytes)
 
 print("Saved CSV to file:", csv_path)
+
+# Download the vehicles CSV file
+print("Downloading raw vehicles file")
+with urllib.request.urlopen(vehicles_raw) as response:
+    vehicles_bytes = response.read()
+
+with open(vehicles_csv_path, "wb") as file:
+    file.write(vehicles_bytes)
+
+print("Saved CSV to file:", vehicles_csv_path)
+
 
 # Connecting to SQLite. It will create the db file if don't exist
 connection = sqlite3.connect(db_path)
@@ -38,6 +55,23 @@ cursor.execute("""
         number_of_vehicles INTEGER,
         number_of_casualties INTEGER,
         date TEXT
+    )
+""")
+
+# Creates vehicles table
+cursor.execute("""
+    CREATE TABLE vehicles (
+        collision_index TEXT,
+        vehicle_reference INTEGER,
+        vehicle_type INTEGER,
+        vehicle_manoeuvre INTEGER,
+        first_point_of_impact INTEGER,
+        journey_purpose_of_driver INTEGER,
+        sex_of_driver INTEGER,
+        age_of_driver INTEGER,
+        propulsion_code INTEGER,
+        PRIMARY KEY (collision_index, vehicle_reference),
+        FOREIGN KEY (collision_index) REFERENCES collisions(collision_index)
     )
 """)
 
