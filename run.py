@@ -1,4 +1,3 @@
-import csv
 import os
 import sqlite3
 import urllib.request
@@ -80,41 +79,84 @@ cursor.execute("""
 print("Loading data to SQLite...")
 row_count = 0
 
-with open(csv_path, "r", encoding="utf-8-sig", newline="") as csv_file:
-    reader = csv.DictReader(csv_file)
+collisions_dataframe = pand.read_csv(csv_path, dtype={"collision_index": str, "collision_ref_no": str})
 
-    for row in reader:
-        collision_index = row["collision_index"]
-        collision_ref_no = row["collision_ref_no"]
-        police_force = int(row["police_force"])
-        collision_severity = int(row["collision_severity"])
-        number_of_vehicles = int(row["number_of_vehicles"])
-        number_of_casualties = int(row["number_of_casualties"])
-        date = row["date"]
+for index, row in collisions_dataframe.iterrows():
+    collision_index = row["collision_index"]
+    collision_ref_no = row["collision_ref_no"]
+    police_force = int(row["police_force"])
+    collision_severity = int(row["collision_severity"])
+    number_of_vehicles = int(row["number_of_vehicles"])
+    number_of_casualties = int(row["number_of_casualties"])
+    date = row["date"]
 
-        cursor.execute(
-            """
-            INSERT INTO collisions (
-                collision_index,
-                collision_ref_no,
-                police_force,
-                collision_severity,
-                number_of_vehicles,
-                number_of_casualties,
-                date
-            ) VALUES (?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                collision_index,
-                collision_ref_no,
-                police_force,
-                collision_severity,
-                number_of_vehicles,
-                number_of_casualties,
-                date,
-            ),
-        )
-        row_count = row_count + 1
+    cursor.execute(
+        """
+        INSERT INTO collisions (
+            collision_index,
+            collision_ref_no,
+            police_force,
+            collision_severity,
+            number_of_vehicles,
+            number_of_casualties,
+            date
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            collision_index,
+            collision_ref_no,
+            police_force,
+            collision_severity,
+            number_of_vehicles,
+            number_of_casualties,
+            date,
+        ),
+    )
+    row_count = row_count + 1
+
+print("Loading vehicles data to SQLite...")
+vehicles_row_count = 0
+
+vehicles_dataframe = pand.read_csv(vehicles_csv_path, dtype={"collision_index": str})
+
+for index, row in vehicles_dataframe.iterrows():
+    collision_index = row["collision_index"]
+    vehicle_reference = int(row["vehicle_reference"])
+    vehicle_type = int(row["vehicle_type"])
+    vehicle_manoeuvre = int(row["vehicle_manoeuvre"])
+    first_point_of_impact = int(row["first_point_of_impact"])
+    journey_purpose_of_driver = int(row["journey_purpose_of_driver"])
+    sex_of_driver = int(row["sex_of_driver"])
+    age_of_driver = int(row["age_of_driver"])
+    propulsion_code = int(row["propulsion_code"])
+
+    cursor.execute(
+        """
+        INSERT INTO vehicles (
+            collision_index,
+            vehicle_reference,
+            vehicle_type,
+            vehicle_manoeuvre,
+            first_point_of_impact,
+            journey_purpose_of_driver,
+            sex_of_driver,
+            age_of_driver,
+            propulsion_code
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            collision_index,
+            vehicle_reference,
+            vehicle_type,
+            vehicle_manoeuvre,
+            first_point_of_impact,
+            journey_purpose_of_driver,
+            sex_of_driver,
+            age_of_driver,
+            propulsion_code,
+        ),
+    )
+    vehicles_row_count = vehicles_row_count + 1
 
 # Save changes and close db
 connection.commit()
