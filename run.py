@@ -1,7 +1,11 @@
+import json
 import os
 import sqlite3
+import time
 import urllib.request
+from datetime import datetime
 import pandas as pand
+import requests
 
 
 
@@ -17,6 +21,10 @@ csv_path = os.path.join(folder, "collisions.csv")
 vehicles_csv_path = os.path.join(folder, "vehicles.csv")
 casualties_csv_path = os.path.join(folder, "casualties.csv")
 db_path = os.path.join(folder, "collisions.db")
+
+output_folder = os.path.join(folder, "outputs")
+os.makedirs(os.path.join(output_folder, "figures"), exist_ok=True)
+os.makedirs(os.path.join(output_folder, "results"), exist_ok=True)
 
 
 # Download the CSV file
@@ -60,11 +68,22 @@ cursor.execute("""
     CREATE TABLE collisions (
         collision_index TEXT PRIMARY KEY,
         collision_ref_no TEXT,
+        longitude REAL,
+        latitude REAL,
         police_force INTEGER,
         collision_severity INTEGER,
         number_of_vehicles INTEGER,
         number_of_casualties INTEGER,
-        date TEXT
+        date TEXT,
+        day_of_week INTEGER,
+        time TEXT,
+        first_road_class INTEGER,
+        road_type INTEGER,
+        speed_limit INTEGER,
+        light_conditions INTEGER,
+        weather_conditions INTEGER,
+        road_surface_conditions INTEGER,
+        urban_or_rural_area INTEGER
     )
 """)
 
@@ -102,6 +121,74 @@ cursor.execute("""
     )
 """)
 
+# Creates weather, analytical, and model_results tables
+cursor.execute("""
+    CREATE TABLE IF NOT EXISTS raw_weather (
+        collision_index TEXT PRIMARY KEY,
+        json_response TEXT,
+        fetched_at TEXT
+    )
+""")
+
+cursor.execute("""
+    CREATE TABLE IF NOT EXISTS weather_enrichment (
+        collision_index TEXT PRIMARY KEY,
+        temperature_2m REAL,
+        precipitation REAL,
+        windspeed_10m REAL,
+        weathercode INTEGER,
+        fetch_date TEXT
+    )
+""")
+
+cursor.execute("""
+    CREATE TABLE IF NOT EXISTS analytical_table (
+        collision_index TEXT PRIMARY KEY,
+        collision_severity INTEGER,
+        speed_limit INTEGER,
+        number_of_vehicles INTEGER,
+        number_of_casualties INTEGER,
+        hour INTEGER,
+        day_of_week INTEGER,
+        light_conditions INTEGER,
+        weather_conditions INTEGER,
+        road_surface_conditions INTEGER,
+        road_type INTEGER,
+        urban_or_rural_area INTEGER,
+        first_road_class INTEGER,
+        max_casualty_severity INTEGER,
+        casualty_count INTEGER,
+        pedestrian_flag INTEGER,
+        mean_driver_age REAL,
+        hgv_flag INTEGER,
+        dominant_vehicle_type INTEGER,
+        temperature_2m REAL,
+        precipitation REAL,
+        windspeed_10m REAL,
+        weathercode INTEGER,
+        hour_bucket TEXT,
+        is_weekend INTEGER,
+        season TEXT,
+        road_class_simplified TEXT,
+        is_urban INTEGER
+    )
+""")
+
+cursor.execute("""
+    CREATE TABLE IF NOT EXISTS model_results (
+        model_name TEXT PRIMARY KEY,
+        accuracy REAL,
+        f1_weighted REAL,
+        f1_fatal REAL,
+        f1_serious REAL,
+        f1_slight REAL,
+        precision_weighted REAL,
+        recall_weighted REAL,
+        best_params TEXT,
+        run_at TEXT
+    )
+""")
+
 # Reads the CSV and adds each row using a simple for loop. We're only mapping collision_index, collision_ref_no, police_force, 
 # collision_severity, number_of_vehicles number_of_casualties
 print("Loading data to SQLite...")
@@ -112,32 +199,65 @@ collisions_dataframe = pand.read_csv(csv_path, dtype={"collision_index": str, "c
 for index, row in collisions_dataframe.iterrows():
     collision_index = row["collision_index"]
     collision_ref_no = row["collision_ref_no"]
+    longitude = None if pand.isna(row["longitude"]) else float(row["longitude"])
+    latitude = None if pand.isna(row["latitude"]) else float(row["latitude"])
     police_force = int(row["police_force"])
     collision_severity = int(row["collision_severity"])
     number_of_vehicles = int(row["number_of_vehicles"])
     number_of_casualties = int(row["number_of_casualties"])
     date = row["date"]
+    day_of_week = int(row["day_of_week"])
+    collision_time = row["time"]
+    first_road_class = int(row["first_road_class"])
+    road_type = int(row["road_type"])
+    speed_limit = int(row["speed_limit"])
+    light_conditions = int(row["light_conditions"])
+    weather_conditions = int(row["weather_conditions"])
+    road_surface_conditions = int(row["road_surface_conditions"])
+    urban_or_rural_area = int(row["urban_or_rural_area"])
 
     cursor.execute(
         """
         INSERT INTO collisions (
             collision_index,
             collision_ref_no,
-            police_force,
-            collision_severity,
-            number_of_vehicles,
-            number_of_casualties,
-            date
-        ) VALUES (?, ?, ?, ?, ?, ?, ?)
-        """,
-        (
-            collision_index,
-            collision_ref_no,
+            longitude,
+            latitude,
             police_force,
             collision_severity,
             number_of_vehicles,
             number_of_casualties,
             date,
+            day_of_week,
+            time,
+            first_road_class,
+            road_type,
+            speed_limit,
+            light_conditions,
+            weather_conditions,
+            road_surface_conditions,
+            urban_or_rural_area
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            collision_index,
+            collision_ref_no,
+            longitude,
+            latitude,
+            police_force,
+            collision_severity,
+            number_of_vehicles,
+            number_of_casualties,
+            date,
+            day_of_week,
+            collision_time,
+            first_road_class,
+            road_type,
+            speed_limit,
+            light_conditions,
+            weather_conditions,
+            road_surface_conditions,
+            urban_or_rural_area,
         ),
     )
     row_count = row_count + 1
@@ -229,6 +349,124 @@ for index, row in casualties_dataframe.iterrows():
         ),
     )
     casualties_row_count = casualties_row_count + 1
+
+# Save CSV inserts and verify row counts
+connection.commit()
+print(f"Rows inserted - collisions: {row_count:,}, vehicles: {vehicles_row_count:,}, casualties: {casualties_row_count:,}")
+assert row_count == 100927, f"Expected 100927 collisions, got {row_count}"
+assert vehicles_row_count == 183514, f"Expected 183514 vehicles, got {vehicles_row_count}"
+assert casualties_row_count == 128272, f"Expected 128272 casualties, got {casualties_row_count}"
+
+# Fetch historical weather data from Open-Meteo for a stratified sample of collisions
+collision_dataframe = pand.read_sql(
+    """
+    SELECT collision_index, latitude, longitude, date, collision_severity
+    FROM collisions
+    WHERE latitude IS NOT NULL AND longitude IS NOT NULL
+    AND collision_severity IN (1, 2, 3)
+    """,
+    connection,
+)
+
+samples = []
+for severity in [1, 2, 3]:
+    subset = collision_dataframe[collision_dataframe["collision_severity"] == severity]
+    sample_size = min(1000, len(subset))
+    samples.append(subset.sample(n=sample_size, random_state=42))
+
+sample_dataframe = pand.concat(samples).reset_index(drop=True)
+
+def parse_date(date_string):
+    for date_format in ["%d/%m/%Y", "%Y-%m-%d"]:
+        try:
+            return pand.to_datetime(date_string, format=date_format).strftime("%Y-%m-%d")
+        except Exception:
+            pass
+    return None
+
+sample_dataframe["api_date"] = sample_dataframe["date"].apply(parse_date)
+sample_dataframe = sample_dataframe.dropna(subset=["api_date"])
+
+weather_api_url = "https://archive-api.open-meteo.com/v1/archive"
+success_count = 0
+fail_count = 0
+
+for index, row in sample_dataframe.iterrows():
+    collision_index = row["collision_index"]
+    latitude = row["latitude"]
+    longitude = row["longitude"]
+    date_string = row["api_date"]
+
+    existing_weather = cursor.execute(
+        "SELECT collision_index FROM raw_weather WHERE collision_index = ?",
+        (collision_index,),
+    ).fetchone()
+    if existing_weather is not None:
+        success_count = success_count + 1
+        continue
+
+    parameters = {
+        "latitude": latitude,
+        "longitude": longitude,
+        "start_date": date_string,
+        "end_date": date_string,
+        "hourly": "temperature_2m,precipitation,windspeed_10m,weathercode",
+        "timezone": "Europe/London",
+    }
+
+    for attempt in range(3):
+        try:
+            response = requests.get(weather_api_url, params=parameters, timeout=10)
+            if response.status_code == 200:
+                json_data = response.json()
+                json_string = json.dumps(json_data)
+                fetched_at = datetime.now().isoformat()
+
+                cursor.execute(
+                    "INSERT OR REPLACE INTO raw_weather VALUES (?, ?, ?)",
+                    (collision_index, json_string, fetched_at),
+                )
+
+                hourly = json_data.get("hourly", {})
+                temperature_list = hourly.get("temperature_2m", [None] * 24)
+                precipitation_list = hourly.get("precipitation", [None] * 24)
+                windspeed_list = hourly.get("windspeed_10m", [None] * 24)
+                weathercode_list = hourly.get("weathercode", [None] * 24)
+
+                temperature = temperature_list[12] if len(temperature_list) > 12 else None
+                precipitation = precipitation_list[12] if len(precipitation_list) > 12 else None
+                windspeed = windspeed_list[12] if len(windspeed_list) > 12 else None
+                weathercode = weathercode_list[12] if len(weathercode_list) > 12 else None
+
+                cursor.execute(
+                    """
+                    INSERT OR REPLACE INTO weather_enrichment
+                    (collision_index, temperature_2m, precipitation,
+                     windspeed_10m, weathercode, fetch_date)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    (collision_index, temperature, precipitation, windspeed, weathercode, date_string),
+                )
+                connection.commit()
+                success_count = success_count + 1
+                break
+            else:
+                time.sleep(1)
+                if attempt == 2:
+                    fail_count = fail_count + 1
+        except Exception:
+            time.sleep(1)
+            if attempt == 2:
+                fail_count = fail_count + 1
+
+    total_processed = success_count + fail_count
+    if total_processed % 100 == 0 and total_processed > 0:
+        print(f"Progress: {total_processed}/{len(sample_dataframe)} | Success: {success_count} | Failed: {fail_count}")
+
+print(f"API fetch complete. Success: {success_count} | Failed: {fail_count}")
+
+enrichment_count = cursor.execute("SELECT COUNT(*) FROM weather_enrichment").fetchone()[0]
+assert enrichment_count >= 2800, f"Expected at least 2800 enriched records, got {enrichment_count}"
 
 # Save changes and close db
 connection.commit()
