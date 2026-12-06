@@ -89,7 +89,7 @@ cursor.execute("""
 
 # Creates vehicles table
 cursor.execute("""
-    CREATE TABLE vehicles (
+    CREATE TABLE IF NOT EXISTS vehicles (
         collision_index TEXT,
         vehicle_reference INTEGER,
         vehicle_type INTEGER,
@@ -106,7 +106,7 @@ cursor.execute("""
 
 # Creates casualties table
 cursor.execute("""
-    CREATE TABLE casualties (
+    CREATE TABLE IF NOT EXISTS casualties (
         collision_index TEXT,
         vehicle_reference INTEGER,
         casualty_reference INTEGER,
@@ -280,7 +280,7 @@ for index, row in vehicles_dataframe.iterrows():
 
     cursor.execute(
         """
-        INSERT INTO vehicles (
+        INSERT OR IGNORE INTO vehicles (
             collision_index,
             vehicle_reference,
             vehicle_type,
@@ -324,7 +324,7 @@ for index, row in casualties_dataframe.iterrows():
 
     cursor.execute(
         """
-        INSERT INTO casualties (
+        INSERT OR IGNORE INTO casualties (
             collision_index,
             vehicle_reference,
             casualty_reference,
