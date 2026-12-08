@@ -478,6 +478,12 @@ def data_gathering():
     connection.commit()
     connection.close()
 
+# ===========================================================================================================================
+
+# SECTION 2 : Data Processing (Cleaning), Integration, Feature Engineering and Validation
+
+# ===========================================================================================================================
+
     data_gathering()
 
 
