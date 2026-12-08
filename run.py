@@ -493,6 +493,15 @@ import pandas as pd
 import warnings
 warnings.filterwarnings("ignore")
 
+# Creating a folder file, database file and output file path and defining it
+# This will allow access from the existing database for collisions.db from Section 1
+
+folder_file_path = os.path.dirname(os.path.abspath(__file__))
+
+database_file_path = os.path.join(folder_file_path, "collisions.db")
+
+output_file_path = os.path.join(folder_file_path, "outputs", "results")
+
 
 
 
