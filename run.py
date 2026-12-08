@@ -484,7 +484,22 @@ def data_gathering():
 
 # ===========================================================================================================================
 
-    data_gathering()
+# Importing the important libraries as follows:
+
+import os
+import sqlite3
+import json
+import pandas as pd
+import warnings
+warnings.filterwarnings("ignore")
+
+
+
+
+
+
+
+data_gathering()
 
 
 
