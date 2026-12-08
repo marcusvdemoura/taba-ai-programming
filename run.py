@@ -502,6 +502,21 @@ database_file_path = os.path.join(folder_file_path, "collisions.db")
 
 output_file_path = os.path.join(folder_file_path, "outputs", "results")
 
+# Defining the data processing function for def processing_data():
+# Checking to see if the databases exists within the file
+# Creates a dictionary for the recorded data based on the quality information
+# Will create a connection towards SQLite
+
+def processing_data():
+    if not os.path.isfile(database_file_path):
+        raise FileNotFoundError(f"Database file not found at {database_file_path}")
+
+    os.makedirs(output_file_path, exist_ok=True)
+
+    get_auditing = {}
+
+    with sqlite3.connect(database_file_path) as connection:
+
 
 
 
