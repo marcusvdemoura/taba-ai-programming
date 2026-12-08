@@ -517,6 +517,47 @@ def processing_data():
 
     with sqlite3.connect(database_file_path) as connection:
 
+    # ========================================================================================
+    # Part 1: Loading the raw tables and getting an overview towards the data as follows:
+    # ========================================================================================
+
+        # Loading the four database tables and converting them into Pandas DataFrames
+
+        getting_frames = {accidents_table: pd.read_sql_query(f'SELECT * from {accidents_table}', connection) for
+                          accidents_table in
+                          ['collisions', 'vehicles', 'casualties', 'raw_weather']}
+
+        collisions, vehicles, casualties, raw_weather = (getting_frames[accidents_table] for accidents_table in
+                                                         getting_frames)
+
+        # Defining the primary keys in order to identify the unique records within the database
+
+        main_keys = [['collision_index'], ['collision_index', 'vehicle_reference'],
+                     ['collision_index', 'vehicle_reference', 'casualty_reference'], ['collision_index']]
+
+        # Performing the data quality for the auditing
+        # This will examine the number of records within the missing values, duplicate keys and values that are coded as -1
+
+        for (getting_names, raw_road_traffic_accidents_df), main_key in zip(getting_frames.items(), main_keys):
+            get_auditing[getting_names] = {'raw_rows': len(raw_road_traffic_accidents_df),
+                                           'nulls': raw_road_traffic_accidents_df.isna().sum().to_dict(),
+                                           'duplicate_keys': int(
+                                               raw_road_traffic_accidents_df.duplicated(main_key).sum()),
+                                           'minus_one': {
+                                               column_name: int(raw_road_traffic_accidents_df[column_name].eq(-1).sum())
+                                               for column_name in
+                                               raw_road_traffic_accidents_df.select_dtypes('number')}}
+
+            if raw_road_traffic_accidents_df.duplicated(main_key).any() or raw_road_traffic_accidents_df[
+                main_key].isna().any().any():
+                raise ValueError(f'Invalid keys within {getting_names}')
+
+
+
+
+
+
+
 
 
 
