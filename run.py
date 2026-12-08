@@ -6,6 +6,8 @@ import urllib.request
 from datetime import datetime
 import pandas as pand
 import requests
+import warnings
+warnings.filterwarnings("ignore")
 
 
 
