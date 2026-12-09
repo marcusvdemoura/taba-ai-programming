@@ -732,9 +732,39 @@ def processing_data():
                                                                       how='left', validate='one_to_one')
 
 
+    # =====================================================================================================================================================
+    # Part 5: Feature Engineering - Constructing the deterministic features within the data, no further learned imputation or scaling within the dataset
+    # =====================================================================================================================================================
 
+    # Created the additional features as follows:
+    # 1. Hour Bucket
 
+    intergrated_analtyical_table['hour_bucket'] = pd.cut(intergrated_analtyical_table.hour, bins=[-1, 5, 11, 17, 23],
+                                                         labels=['Night', 'Morning', 'Afternoon', 'Evening']).astype(
+        object)
 
+    # 1. Weekend Indicator
+    # Saturday and Sunday are assigned to 1. The weekdays are assigned to 0.
+
+    intergrated_analtyical_table['is_weekend'] = intergrated_analtyical_table.parsed_date.dt.dayofweek.ge(5).astype(int)
+
+    # Seasons (Months of the Year)
+
+    intergrated_analtyical_table['season'] = intergrated_analtyical_table.parsed_date.dt.month.map(
+        {12: 'Winter', 1: 'Winter', 2: 'Winter', 3: 'Spring', 4: 'Spring', 5: 'Spring', 6: 'Summer', 7: 'Summer',
+         8: 'Summer', 9: 'Autumn', 10: 'Autumn', 11: 'Autumn'})
+
+    # Road Classification based in the UK
+
+    intergrated_analtyical_table['road_class_simplified'] = intergrated_analtyical_table.first_road_class.map(
+        {1: 'Motorway', 2: 'A(M)', 3: 'A', 4: 'B', 5: 'C', 6: 'Unclassified'})
+
+    # Urban Indicator
+
+    intergrated_analtyical_table['is_urban'] = intergrated_analtyical_table.urban_or_rural_area.map({1: 1, 2: 0})
+
+    # The following features will create a meaningful additional variables as this can be utilised
+    # towards data analysis and machine learning that will be applied in Section 3.
 
 
 
