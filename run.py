@@ -766,6 +766,91 @@ def processing_data():
     # The following features will create a meaningful additional variables as this can be utilised
     # towards data analysis and machine learning that will be applied in Section 3.
 
+    # =====================================================================================================================================
+    # Part 6: Data Validation - Matching the existing database schema that Marcus applied and validating the before writing into the data
+    # =====================================================================================================================================
+
+    # Matching and validating the database schema
+    # This will ensure the processed dataset corresponds the existing SQLite database structure.
+
+    gather_columns = [get_record[1] for get_record in
+                      connection.execute('PRAGMA table_info(analytical_table)')]
+
+    if not gather_columns:
+        raise ValueError("There are no records in the table. Please run the Section 1 of the database setup first.")
+
+    find_missing_columns = [
+        column_name for column_name in gather_columns
+        if column_name not in intergrated_analtyical_table.columns
+    ]
+
+    print("The following missing columns are:", find_missing_columns)
+
+    get_result_df = intergrated_analtyical_table[gather_columns].copy()
+
+    if len(get_result_df) != len(
+            collisions) or get_result_df.collision_index.duplicated().any() or not get_result_df.collision_severity.isin(
+        [1, 2, 3]).all():
+        raise ValueError("Integrated analytical table validation has failed. Please try again.")
+
+    # Saving the processed data and auditing reports as follows:
+    # 1. Recording the final data quality information
+
+    get_auditing['processed_rows'] = len(get_result_df)
+
+    get_auditing['weather_complete_rows'] = int(get_result_df[weather_columns].notna().all(axis=1).sum())
+
+    get_auditing['missing_processed'] = get_result_df.isna().sum().to_dict()
+
+    get_auditing[
+        'severity_counts'] = get_result_df.collision_severity.value_counts().sort_index().value_counts().sort_index().to_dict()
+
+    # Keeping the existing database schema and primary key from Section 1. The following transaction rolls back on the error.
+
+    # 2. Inserting the processed data into SQLite
+    # This will replace the contents of the analytical_table and preventing deletion from the original raw tables
+
+    find_values = get_result_df.astype(object).where(get_result_df.notna(), None)
+
+    connection.execute('DELETE FROM analytical_table')
+
+    connection.executemany(
+        f"INSERT INTO analytical_table ({','.join(gather_columns)}) VALUES({','.join('?' for _ in gather_columns)})",
+        find_values.itertuples(index=False))
+
+    if connection.execute('SELECT COUNT(*) FROM analytical_table').fetchone()[0] != len(get_result_df):
+        raise ValueError("The following stored rows count mismatch. Please try again.")
+
+    connection.commit()
+
+    print("The following cleaned data has been successfully completed to the database.")
+
+    # 3. Generating the JSON auditing report
+
+    with open(os.path.join(output_file_path, 'cleaned_road_collision_report.json'), 'w', encoding='utf-8') as file:
+        json.dump(get_auditing, file, indent=2, default=int)
+
+    os.makedirs(output_file_path, exist_ok=True)
+
+    # 4. Generating the missing values with the CSV report
+
+    missing_values_df = pd.DataFrame({
+        'missing_count': get_result_df.isna().sum(),
+        'missing_percent': get_result_df.isna().mean() * 100
+    })
+
+    missing_values_df.to_csv(
+        os.path.join(output_file_path, 'cleaned_missing_values.csv'),
+        index=True,
+        encoding='utf-8'
+    )
+
+    # 5. Displaying the results as follows:
+
+    print(json.dumps({column_name: find_values for column_name, find_values in get_auditing.items() if
+                      column_name not in getting_frames and column_name != 'missing_processed'}, indent=2, default=int))
+
+    print("The following intergrated_analtyical_table and quality reports have been saved.")
 
 
 
