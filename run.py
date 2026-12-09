@@ -598,7 +598,78 @@ def processing_data():
                     raw_road_traffic_accidents_df[column_name].between(0, 120))
 
 
+    # =====================================================================================================
+    # Part 3: Aggregate and integrate the data independently in order to prevent multiple row multiplication
+    # =====================================================================================================
 
+    # Identifying the orphan records
+    # Based on the orphan records it does not have a corresponding parent record in another table
+
+    get_auditing['vehicles_orphans'] = int((~vehicles.collision_index.isin(collisions.collision_index)).sum())
+
+    get_auditing['casualty_orphans'] = int((~casualties.collision_index.isin(collisions.collision_index)).sum())
+
+    get_auditing['casualties_without_vechicle'] = int((~pd.MultiIndex.from_frame(
+        casualties[['collision_index', 'vehicle_reference']]).isin(
+        pd.MultiIndex.from_frame(vehicles[['collision_index', 'vehicle_reference']]))).sum())
+
+    # Filtering the vehicles and the casualty records
+    # Retains vehicles and casualties that are related with the valid collision records
+
+    vehicles = vehicles[vehicles.collision_index.isin(collisions.collision_index)].copy()
+
+    casualties = casualties[casualties.collision_index.isin(collisions.collision_index)].copy()
+
+    # Creating the HGV and pedestrian indicators
+    # Based on the HGV codes this is just a guide to identify more easily
+
+    vehicles['hgv'] = vehicles.vehicle_type.isin([20, 21, 98]).astype(float).where(vehicles.vehicle_type.notna())
+
+    casualties['pedestrian'] = casualties.casualty_class.eq(3).astype(float).where(casualties.casualty_class.notna())
+
+    # Creating a function for calculating the mode
+    # This will return the most frequent that is the vehicle occurring type. If there are no values then returns to None.
+
+    def mode_section(series):
+
+        mode_values = series.mode()
+        return mode_values.iloc[0] if len(mode_values) else None
+
+    # Aggregate the vehicle data
+    # This will summarise the multiple vehicles that are into one record per collision
+
+    vehicle_summary = vehicles.groupby('collision_index').agg(mean_driver_age=('age_of_driver', 'mean'),
+                                                              hgv_flag=('hgv', 'max'),
+                                                              dominant_vehicle_type=('vehicle_type', mode_section),
+                                                              vehicle_count=('vehicle_reference', 'size')).reset_index()
+
+    # Based on the severity is set to 1 which is fatal, 3 is okay and the minimum mean that it is the most severe.
+
+    # Aggregate the casualty data
+    # Since the column is max_causalty_severity the min function is utilised due to the severity of the code 1 that is
+    # presented as the most severe outcome
+
+    casualty_summary = casualties.groupby('collision_index').agg(max_casualty_severity=('casualty_severity', 'min'),
+                                                                 casualty_count=('casualty_reference', 'size'),
+
+                                                                 pedestrian_flag=('pedestrian', 'max')).reset_index()
+
+    # Merging the datasets as follows:
+
+    intergrated_analtyical_table = collisions.merge(vehicle_summary, on=['collision_index'], how='left',
+                                                    validate='one_to_one').merge(casualty_summary,
+                                                                                 on=['collision_index'], how='left',
+                                                                                 validate='one_to_one')
+
+
+    # Validating the vehicle and casualty counts
+    # This will prevent row multiplications and identifies any inconsistencies that are between the aggregated and original counts
+
+    get_auditing['vehicle_count_mismatches'] = int(
+        intergrated_analtyical_table.vehicle_count.ne(intergrated_analtyical_table.number_of_vehicles).sum())
+
+    get_auditing['casualty_count_mismatches'] = int(
+        intergrated_analtyical_table.casualty_count.ne(intergrated_analtyical_table.number_of_casualties).sum())
 
 
 
