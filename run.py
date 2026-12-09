@@ -672,7 +672,64 @@ def processing_data():
         intergrated_analtyical_table.casualty_count.ne(intergrated_analtyical_table.number_of_casualties).sum())
 
 
+    # ==============================================================================================================================================
+    # Part 4: Weather Data - Parsing the following stored JSON and matching the collision local hour and not a fixed noon reading within the data
+    # ==============================================================================================================================================
 
+    # Weather Data Integration
+    # Preparing the weather lookup
+    # Creates the lookup dictionary that holds the date and hour of each collision
+
+    find_lookup = intergrated_analtyical_table.set_index('collision_index')[['parsed_date', 'hour']].to_dict('index')
+
+    weather_columns = ['temperature_2m', 'precipitation', 'windspeed_10m', 'weathercode']
+
+    gather_rows = []
+
+    get_failures = 0
+
+    # Extracting the hourly weather information
+    # This will extract the weather information that corresponds towards the actual collision hour instead of utilising the fixed reading
+
+    for gather_row in raw_weather.itertuples(index=False):
+
+        try:
+            gather_information = find_lookup[gather_row.collision_index]
+            gather_time_stamp = gather_information['parsed_date'].strftime(
+                '%Y-%m-%d') + f"T{int(gather_information['hour']):02d}:00"
+
+            gather_hourly = json.loads(gather_row.json_response)['hourly']
+
+
+            # The ambiguous data is repeated based on the local hours that are not resolved based on the source of the data
+
+            if gather_hourly['time'].count(gather_time_stamp) != 1:
+                raise ValueError("There is missing or ambiguous hour within the data")
+
+            get_hour_index = gather_hourly['time'].index(gather_time_stamp)
+
+            gather_rows.append({'collision_index': gather_row.collision_index,
+                                **{column_name: gather_hourly[column_name][get_hour_index] for column_name in
+                                   weather_columns}})
+
+        except (KeyError, ValueError, TypeError, IndexError, AttributeError, OverflowError):
+
+            get_failures += 1
+
+    # Cleaned and merged the weather data as follows:
+
+    weather_df = pd.DataFrame(gather_rows, columns=['collision_index'] + weather_columns)
+
+    for column_name in weather_columns:
+        weather_df[column_name] = pd.to_numeric(weather_df[column_name], errors='coerce')
+
+    for column_name in ['precipitation', 'windspeed_10m']:
+        weather_df[column_name] = weather_df[column_name].where(weather_df[column_name].ge(0))
+
+    get_auditing['weather_parse_failures'] = get_failures
+
+    intergrated_analtyical_table = intergrated_analtyical_table.merge(weather_df, on=['collision_index'],
+                                                                      how='left', validate='one_to_one')
 
 
 
