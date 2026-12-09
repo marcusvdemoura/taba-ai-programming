@@ -852,9 +852,36 @@ def processing_data():
 
     print("The following intergrated_analtyical_table and quality reports have been saved.")
 
+# ===================================================================
+# Part 7: Executing the program for the road collision database
+# ===================================================================
 
+# Created the main execution block as follows:
+# This will control the sections based on the program that will be executed
+# This route requires a fresh database. The following routes will require a successful database validation
 
-data_gathering()
+if __name__ == '__main__':
+
+    get_parser = argparse.ArgumentParser(description='Road collision data pipeline.')
+
+    get_parser.add_argument('--gathering', action='store_true',
+                            help='Run Section 1 of the database setup first before processing; This requires a fresh clean database.')
+
+    get_args = get_parser.parse_args()
+
+    print("The current database location is:", database_file_path)
+
+    print("This database already exists:", os.path.exists(database_file_path))
+
+    if get_args.gathering:
+        if os.path.exists(database_file_path):
+            get_parser.error(
+                "The following database already exists. Please back up and move it outside of the road_collision project before using --gathering.")
+        data_gathering()
+    else:
+        processing_data()
+
+        print("Section 2 is complete successfully. The analytical_table is available for Section 3.")
 
 
 
