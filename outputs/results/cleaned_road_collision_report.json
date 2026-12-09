@@ -1,0 +1,148 @@
+{
+  "collisions": {
+    "raw_rows": 100927,
+    "nulls": {
+      "collision_index": 0,
+      "collision_ref_no": 0,
+      "longitude": 0,
+      "latitude": 0,
+      "police_force": 0,
+      "collision_severity": 0,
+      "number_of_vehicles": 0,
+      "number_of_casualties": 0,
+      "date": 0,
+      "day_of_week": 0,
+      "time": 0,
+      "first_road_class": 0,
+      "road_type": 0,
+      "speed_limit": 0,
+      "light_conditions": 0,
+      "weather_conditions": 0,
+      "road_surface_conditions": 0,
+      "urban_or_rural_area": 0
+    },
+    "duplicate_keys": 0,
+    "minus_one": {
+      "longitude": 0,
+      "latitude": 0,
+      "police_force": 0,
+      "collision_severity": 0,
+      "number_of_vehicles": 0,
+      "number_of_casualties": 0,
+      "day_of_week": 0,
+      "first_road_class": 0,
+      "road_type": 0,
+      "speed_limit": 3,
+      "light_conditions": 6,
+      "weather_conditions": 0,
+      "road_surface_conditions": 704,
+      "urban_or_rural_area": 0
+    }
+  },
+  "vehicles": {
+    "raw_rows": 183514,
+    "nulls": {
+      "collision_index": 0,
+      "vehicle_reference": 0,
+      "vehicle_type": 0,
+      "vehicle_manoeuvre": 0,
+      "first_point_of_impact": 0,
+      "journey_purpose_of_driver": 0,
+      "sex_of_driver": 0,
+      "age_of_driver": 0,
+      "propulsion_code": 0
+    },
+    "duplicate_keys": 0,
+    "minus_one": {
+      "vehicle_reference": 0,
+      "vehicle_type": 6,
+      "vehicle_manoeuvre": 5582,
+      "first_point_of_impact": 3399,
+      "journey_purpose_of_driver": 1639,
+      "sex_of_driver": 3536,
+      "age_of_driver": 28622,
+      "propulsion_code": 50464
+    }
+  },
+  "casualties": {
+    "raw_rows": 128272,
+    "nulls": {
+      "collision_index": 0,
+      "vehicle_reference": 0,
+      "casualty_reference": 0,
+      "casualty_class": 0,
+      "casualty_type": 0,
+      "casualty_severity": 0,
+      "sex_of_casualty": 0,
+      "age_of_casualty": 0,
+      "car_passenger": 0
+    },
+    "duplicate_keys": 0,
+    "minus_one": {
+      "vehicle_reference": 0,
+      "casualty_reference": 0,
+      "casualty_class": 0,
+      "casualty_type": 1,
+      "casualty_severity": 0,
+      "sex_of_casualty": 1412,
+      "age_of_casualty": 2552,
+      "car_passenger": 190
+    }
+  },
+  "raw_weather": {
+    "raw_rows": 3000,
+    "nulls": {
+      "collision_index": 0,
+      "json_response": 0,
+      "fetched_at": 0
+    },
+    "duplicate_keys": 0,
+    "minus_one": {}
+  },
+  "invalid_dates": 0,
+  "invalid_times": 0,
+  "rejected_collisions": 0,
+  "vehicles_orphans": 0,
+  "casualty_orphans": 0,
+  "casualties_without_vechicle": 0,
+  "vehicle_count_mismatches": 0,
+  "casualty_count_mismatches": 0,
+  "weather_parse_failures": 0,
+  "processed_rows": 100927,
+  "weather_complete_rows": 3000,
+  "missing_processed": {
+    "collision_index": 0,
+    "collision_severity": 0,
+    "speed_limit": 3,
+    "number_of_vehicles": 0,
+    "number_of_casualties": 0,
+    "hour": 0,
+    "day_of_week": 0,
+    "light_conditions": 6,
+    "weather_conditions": 0,
+    "road_surface_conditions": 704,
+    "road_type": 0,
+    "urban_or_rural_area": 0,
+    "first_road_class": 0,
+    "max_casualty_severity": 0,
+    "casualty_count": 0,
+    "pedestrian_flag": 0,
+    "mean_driver_age": 5658,
+    "hgv_flag": 1,
+    "dominant_vehicle_type": 1,
+    "temperature_2m": 97927,
+    "precipitation": 97927,
+    "windspeed_10m": 97927,
+    "weathercode": 97927,
+    "hour_bucket": 0,
+    "is_weekend": 0,
+    "season": 0,
+    "road_class_simplified": 0,
+    "is_urban": 3
+  },
+  "severity_counts": {
+    "1502": 1,
+    "23567": 1,
+    "75858": 1
+  }
+}
