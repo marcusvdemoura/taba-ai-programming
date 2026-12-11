@@ -298,7 +298,90 @@ def analysis():
     plt.close()
     print("Figure 7 saved: 07_driver_age_severity.png")
 
-# -----------------------------------------------------------------------
+    # -----------------------------------------------------------------------
+    # Model 2: Random Forest (main model) with GridSearchCV
+    # -----------------------------------------------------------------------
+    print("\n" + "=" * 60)
+    print("MODEL 2: Random Forest (Main Model)")
+    print("=" * 60)
+
+    rf_base = Pipeline(steps=[
+        ("preprocessor", preprocessor),
+        ("classifier",   RandomForestClassifier(
+            class_weight="balanced", random_state=42, n_jobs=-1,
+        )),
+    ])
+    param_grid_rf = {
+        "classifier__n_estimators": [100, 200],
+        "classifier__max_depth":    [10, 20, None],
+    }
+    rf_grid = GridSearchCV(rf_base, param_grid_rf, cv=cv,
+                           scoring="f1_weighted", n_jobs=-1, verbose=1)
+    rf_grid.fit(X_train, y_train)
+
+    print(f"\nBest parameters: {rf_grid.best_params_}")
+    print(f"Best CV F1 (weighted): {rf_grid.best_score_:.4f}")
+
+    y_pred_rf = rf_grid.predict(X_test)
+    print("\nClassification Report:")
+    print(classification_report(y_test, y_pred_rf, target_names=["Fatal", "Serious", "Slight"]))
+
+    f1_per_class_rf = f1_score(y_test, y_pred_rf, average=None, labels=[1, 2, 3])
+    rf_metrics = {
+        "model_name":         "Random Forest",
+        "accuracy":           float(accuracy_score(y_test, y_pred_rf)),
+        "f1_weighted":        float(f1_score(y_test, y_pred_rf, average="weighted")),
+        "f1_fatal":           float(f1_per_class_rf[0]),
+        "f1_serious":         float(f1_per_class_rf[1]),
+        "f1_slight":          float(f1_per_class_rf[2]),
+        "precision_weighted": float(precision_score(y_test, y_pred_rf, average="weighted")),
+        "recall_weighted":    float(recall_score(y_test, y_pred_rf, average="weighted")),
+        "best_params":        str(rf_grid.best_params_),
+        "run_at":             datetime.now().isoformat(),
+    }
+    with open(RES_DIR / "rf_metrics.json", "w") as f:
+        json.dump(rf_metrics, f, indent=2)
+    print("Metrics saved: rf_metrics.json")
+
+    fig, ax = plt.subplots(figsize=(6, 5))
+    cm_rf = confusion_matrix(y_test, y_pred_rf)
+    sns.heatmap(cm_rf, annot=True, fmt="d", cmap="Blues",
+                xticklabels=["Fatal", "Serious", "Slight"],
+                yticklabels=["Fatal", "Serious", "Slight"], ax=ax)
+    ax.set_title("Random Forest -- Confusion Matrix", fontsize=12)
+    ax.set_xlabel("Predicted Label"); ax.set_ylabel("True Label")
+    plt.tight_layout()
+    plt.savefig(FIG_DIR / "cm_random_forest.png", bbox_inches="tight")
+    plt.close()
+
+    # Feature importance plot
+    best_rf     = rf_grid.best_estimator_
+    rf_clf      = best_rf.named_steps["classifier"]
+    ohe_cols    = (best_rf.named_steps["preprocessor"]
+                   .named_transformers_["cat"]
+                   .named_steps["encoder"]
+                   .get_feature_names_out(categorical_features).tolist())
+    all_feat    = numerical_features + ohe_cols
+    importances = rf_clf.feature_importances_
+    feat_imp_df = pd.DataFrame({"feature": all_feat, "importance": importances})
+    feat_imp_df = feat_imp_df.sort_values("importance", ascending=False).head(20)
+
+    fig, ax = plt.subplots(figsize=(10, 7))
+    sns.barplot(data=feat_imp_df, x="importance", y="feature",
+                color="steelblue", edgecolor="black", linewidth=0.5, ax=ax)
+    ax.set_title("Top 20 Feature Importances (Random Forest)", fontsize=13, pad=12)
+    ax.set_xlabel("Feature Importance", fontsize=11)
+    ax.set_ylabel("")
+    sns.despine(ax=ax)
+    plt.tight_layout()
+    plt.savefig(FIG_DIR / "08_feature_importance.png", bbox_inches="tight")
+    plt.close()
+    print("Figure 8 saved: 08_feature_importance.png")
+
+    joblib.dump(rf_grid.best_estimator_, RES_DIR / "model_rf.joblib")
+    print("Model saved: model_rf.joblib")
+
+    # -----------------------------------------------------------------------
     # Feature setup and train/test split
     # -----------------------------------------------------------------------
     numerical_features = [
