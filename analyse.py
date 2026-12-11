@@ -24,6 +24,21 @@ import seaborn as sns
 sns.set_theme(style="whitegrid", palette="muted")
 from datetime import datetime
 
+from sklearn.model_selection import train_test_split, GridSearchCV, StratifiedKFold
+from sklearn.pipeline import Pipeline
+from sklearn.compose import ColumnTransformer
+from sklearn.preprocessing import StandardScaler, OneHotEncoder
+from sklearn.impute import SimpleImputer
+from sklearn.linear_model import LogisticRegression
+from sklearn.ensemble import RandomForestClassifier, GradientBoostingClassifier
+from sklearn.metrics import (
+    classification_report, confusion_matrix,
+    f1_score, accuracy_score, precision_score, recall_score,
+    roc_auc_score, roc_curve,
+)
+from sklearn.preprocessing import label_binarize
+import joblib
+
 warnings.filterwarnings("ignore")
 
 matplotlib.rcParams["figure.dpi"] = 120
@@ -282,6 +297,111 @@ def analysis():
     plt.savefig(FIG_DIR / "07_driver_age_severity.png", bbox_inches="tight")
     plt.close()
     print("Figure 7 saved: 07_driver_age_severity.png")
+
+# -----------------------------------------------------------------------
+    # Feature setup and train/test split
+    # -----------------------------------------------------------------------
+    numerical_features = [
+        "speed_limit", "number_of_vehicles", "number_of_casualties",
+        "hour", "day_of_week", "mean_driver_age", "casualty_count",
+        "temperature_2m", "precipitation", "windspeed_10m",
+    ]
+    categorical_features = [
+        "road_type", "light_conditions", "weather_conditions",
+        "road_surface_conditions", "urban_or_rural_area",
+        "hour_bucket", "is_weekend", "season", "road_class_simplified", "is_urban",
+        "pedestrian_flag", "hgv_flag", "dominant_vehicle_type",
+    ]
+
+    numerical_features   = [f for f in numerical_features   if f in df.columns]
+    categorical_features = [f for f in categorical_features if f in df.columns]
+
+    print(f"\nNumerical features   ({len(numerical_features)}): {numerical_features}")
+    print(f"Categorical features ({len(categorical_features)}): {categorical_features}")
+
+    feature_cols = numerical_features + categorical_features
+    X = df[feature_cols].copy()
+    y = df["collision_severity"].astype(int).copy()
+
+    for col in categorical_features:
+        X[col] = X[col].astype(str)
+
+    print(f"\nFeature matrix shape: {X.shape}")
+    print(f"Target distribution:\n{y.value_counts().sort_index()}")
+
+    numerical_transformer = Pipeline(steps=[
+        ("imputer", SimpleImputer(strategy="median")),
+        ("scaler",  StandardScaler()),
+    ])
+    categorical_transformer = Pipeline(steps=[
+        ("imputer", SimpleImputer(strategy="most_frequent")),
+        ("encoder", OneHotEncoder(handle_unknown="ignore", sparse_output=False)),
+    ])
+    preprocessor = ColumnTransformer(transformers=[
+        ("num", numerical_transformer,   numerical_features),
+        ("cat", categorical_transformer, categorical_features),
+    ])
+
+    X_train, X_test, y_train, y_test = train_test_split(
+        X, y, test_size=0.2, random_state=42, stratify=y
+    )
+    print(f"\nTrain set: {X_train.shape[0]:,} rows")
+    print(f"Test set:  {X_test.shape[0]:,} rows")
+    print(f"Train severity distribution:\n{y_train.value_counts().sort_index()}")
+    print(f"Test severity distribution:\n{y_test.value_counts().sort_index()}")
+
+    cv = StratifiedKFold(n_splits=3, shuffle=True, random_state=42)
+
+    # -----------------------------------------------------------------------
+    # Model 1: Logistic Regression (baseline)
+    # -----------------------------------------------------------------------
+    print("\n" + "=" * 60)
+    print("MODEL 1: Logistic Regression (Baseline)")
+    print("=" * 60)
+
+    lr_pipeline = Pipeline(steps=[
+        ("preprocessor", preprocessor),
+        ("classifier",   LogisticRegression(
+            max_iter=1000, class_weight="balanced",
+            random_state=42, solver="lbfgs",
+        )),
+    ])
+    lr_pipeline.fit(X_train, y_train)
+    y_pred_lr = lr_pipeline.predict(X_test)
+
+    print("\nClassification Report:")
+    print(classification_report(y_test, y_pred_lr, target_names=["Fatal", "Serious", "Slight"]))
+
+    f1_per_class_lr = f1_score(y_test, y_pred_lr, average=None, labels=[1, 2, 3])
+    lr_metrics = {
+        "model_name":         "Logistic Regression",
+        "accuracy":           float(accuracy_score(y_test, y_pred_lr)),
+        "f1_weighted":        float(f1_score(y_test, y_pred_lr, average="weighted")),
+        "f1_fatal":           float(f1_per_class_lr[0]),
+        "f1_serious":         float(f1_per_class_lr[1]),
+        "f1_slight":          float(f1_per_class_lr[2]),
+        "precision_weighted": float(precision_score(y_test, y_pred_lr, average="weighted")),
+        "recall_weighted":    float(recall_score(y_test, y_pred_lr, average="weighted")),
+        "best_params":        "default",
+        "run_at":             datetime.now().isoformat(),
+    }
+    with open(RES_DIR / "lr_metrics.json", "w") as f:
+        json.dump(lr_metrics, f, indent=2)
+    print("Metrics saved: lr_metrics.json")
+
+    fig, ax = plt.subplots(figsize=(6, 5))
+    cm = confusion_matrix(y_test, y_pred_lr)
+    sns.heatmap(cm, annot=True, fmt="d", cmap="Blues",
+                xticklabels=["Fatal", "Serious", "Slight"],
+                yticklabels=["Fatal", "Serious", "Slight"], ax=ax)
+    ax.set_title("Logistic Regression -- Confusion Matrix", fontsize=12)
+    ax.set_xlabel("Predicted Label"); ax.set_ylabel("True Label")
+    plt.tight_layout()
+    plt.savefig(FIG_DIR / "cm_logistic_regression.png", bbox_inches="tight")
+    plt.close()
+
+    joblib.dump(lr_pipeline, RES_DIR / "model_lr.joblib")
+    print("Model saved: model_lr.joblib")
 
 # ===========================================================================
 # Entry point
