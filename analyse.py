@@ -403,7 +403,7 @@ def analysis():
     joblib.dump(lr_pipeline, RES_DIR / "model_lr.joblib")
     print("Model saved: model_lr.joblib")
 
-# -----------------------------------------------------------------------
+    # -----------------------------------------------------------------------
     # Model 2: Random Forest (main model) with GridSearchCV
     # -----------------------------------------------------------------------
     print("\n" + "=" * 60)
@@ -539,6 +539,49 @@ def analysis():
 
     joblib.dump(gb_grid.best_estimator_, RES_DIR / "model_gb.joblib")
     print("Model saved: model_gb.joblib")
+
+    # -----------------------------------------------------------------------
+    # Model comparison table
+    # -----------------------------------------------------------------------
+    print("\n" + "=" * 60)
+    print("MODEL COMPARISON")
+    print("=" * 60)
+    comparison = pd.DataFrame([lr_metrics, rf_metrics, gb_metrics])
+    display_cols = ["model_name", "accuracy", "f1_weighted", "f1_fatal", "f1_serious", "f1_slight"]
+    comparison_display = comparison[display_cols].round(4)
+    comparison_display.columns = ["Model", "Accuracy", "F1 (Weighted)",
+                                   "F1 (Fatal)", "F1 (Serious)", "F1 (Slight)"]
+    print(comparison_display.to_string(index=False))
+
+    # -----------------------------------------------------------------------
+    # Figure 9 -- ROC curves (one-vs-rest) for all three models
+    # -----------------------------------------------------------------------
+    y_test_bin  = label_binarize(y_test, classes=[1, 2, 3])
+    class_names = ["Fatal", "Serious", "Slight"]
+
+    fig, axes = plt.subplots(1, 3, figsize=(16, 5))
+    model_info = [
+        ("Logistic Regression", lr_pipeline),
+        ("Random Forest",       rf_grid.best_estimator_),
+        ("Gradient Boosting",   gb_grid.best_estimator_),
+    ]
+    for ax, (model_name, model) in zip(axes, model_info):
+        y_score = model.predict_proba(X_test)
+        for i, cls_name in enumerate(class_names):
+            fpr, tpr, _ = roc_curve(y_test_bin[:, i], y_score[:, i])
+            auc = roc_auc_score(y_test_bin[:, i], y_score[:, i])
+            ax.plot(fpr, tpr, label=f"{cls_name} (AUC={auc:.2f})", linewidth=1.5)
+        ax.plot([0, 1], [0, 1], "k--", linewidth=0.8)
+        ax.set_title(model_name, fontsize=11)
+        ax.set_xlabel("False Positive Rate")
+        ax.set_ylabel("True Positive Rate")
+        ax.legend(fontsize=8)
+        ax.grid(alpha=0.3)
+    plt.suptitle("ROC Curves (One-vs-Rest) for All Models", fontsize=13)
+    plt.tight_layout()
+    plt.savefig(FIG_DIR / "09_roc_curves.png", bbox_inches="tight")
+    plt.close()
+    print("Figure 9 saved: 09_roc_curves.png")
 
 # ===========================================================================
 # Entry point
