@@ -1,0 +1,299 @@
+# =============================================================================
+# analyse.py
+# Part 3: Exploratory Data Analysis
+#
+# Prerequisites:
+#   run.py --gathering   must be run first  (creates collisions.db)
+#   run.py               must be run second (populates analytical_table)
+#
+# Usage:
+#   python analyse.py
+# =============================================================================
+
+import os
+import sqlite3
+import json
+import pathlib
+import warnings
+import pandas as pd
+import numpy as np
+import matplotlib
+matplotlib.use("Agg")           # non-interactive backend -- no blocking plt.show()
+import matplotlib.pyplot as plt
+import seaborn as sns
+sns.set_theme(style="whitegrid", palette="muted")
+from datetime import datetime
+
+warnings.filterwarnings("ignore")
+
+matplotlib.rcParams["figure.dpi"] = 120
+
+# ---------------------------------------------------------------------------
+# Paths
+# ---------------------------------------------------------------------------
+folder      = os.path.dirname(os.path.abspath(__file__))
+DB_PATH     = pathlib.Path(folder) / "collisions.db"
+FIG_DIR     = pathlib.Path(folder) / "outputs" / "figures"
+RES_DIR     = pathlib.Path(folder) / "outputs" / "results"
+
+
+# ===========================================================================
+# SECTION 3: Exploratory Analysis
+# ===========================================================================
+
+def analysis():
+    FIG_DIR.mkdir(parents=True, exist_ok=True)
+    RES_DIR.mkdir(parents=True, exist_ok=True)
+
+    if not DB_PATH.exists():
+        raise FileNotFoundError(
+            f"Database not found at {DB_PATH}. "
+            "Run 'python note_1.py' then 'python note_2.py' first."
+        )
+
+    conn = sqlite3.connect(DB_PATH)
+    print(f"Connected to: {DB_PATH}")
+
+    # -----------------------------------------------------------------------
+    # Load analytical_table
+    # -----------------------------------------------------------------------
+    df = pd.read_sql("SELECT * FROM analytical_table", conn)
+    print(f"analytical_table shape: {df.shape}")
+
+    nulls = df.isnull().sum()
+    print("\nNull counts (columns with nulls only):")
+    print(nulls[nulls > 0].to_string())
+
+    sev_counts = df["collision_severity"].value_counts().sort_index()
+    sev_pcts   = (df["collision_severity"].value_counts(normalize=True) * 100).sort_index().round(2)
+    sev_labels = {1: "Fatal", 2: "Serious", 3: "Slight"}
+    print("\nSeverity distribution:")
+    for k in [1, 2, 3]:
+        print(f"  {k} ({sev_labels[k]}): {sev_counts.get(k, 0):,} ({sev_pcts.get(k, 0.0)}%)")
+
+    # -----------------------------------------------------------------------
+    # Figure 1 -- Severity distribution bar chart
+    # -----------------------------------------------------------------------
+    colors = ["#d62728", "#ff7f0e", "#2ca02c"]
+    labels = ["Fatal (1)", "Serious (2)", "Slight (3)"]
+    counts = [sev_counts.get(k, 0) for k in [1, 2, 3]]
+    fig, ax = plt.subplots(figsize=(8, 5))
+    sns.barplot(x=labels, y=counts, palette=colors, edgecolor="black", linewidth=0.5, ax=ax)
+    for i, count in enumerate(counts):
+        ax.text(i, count + 200,
+                f"{count:,}\n({count / sum(counts) * 100:.1f}%)",
+                ha="center", va="bottom", fontsize=10)
+    ax.set_title("Distribution of Collision Severity in UK Road Accidents 2024", fontsize=13, pad=12)
+    ax.set_xlabel("Collision Severity", fontsize=11)
+    ax.set_ylabel("Number of Collisions", fontsize=11)
+    ax.set_ylim(0, max(counts) * 1.15)
+    plt.tight_layout()
+    plt.savefig(FIG_DIR / "01_severity_distribution.png", bbox_inches="tight")
+    plt.close()
+    print("Figure 1 saved: 01_severity_distribution.png")
+
+    # -----------------------------------------------------------------------
+    # Figure 2 -- Hour x Day-of-week collision frequency heatmap
+    # -----------------------------------------------------------------------
+    df_hm = df.dropna(subset=["hour", "day_of_week"]).copy()
+    df_hm["hour"]        = df_hm["hour"].astype(int)
+    df_hm["day_of_week"] = df_hm["day_of_week"].astype(int)
+    pivot = df_hm.groupby(["day_of_week", "hour"]).size().unstack(fill_value=0)
+
+    fig, ax = plt.subplots(figsize=(14, 5))
+    day_labels_list = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+    pivot.index = [day_labels_list[d - 1] if 1 <= d <= 7 else str(d) for d in pivot.index]
+    sns.heatmap(pivot, cmap="YlOrRd", linewidths=0.3, ax=ax,
+                cbar_kws={"label": "Number of Collisions"})
+    ax.set_xticklabels([f"{h:02d}:00" if h % 2 == 0 else "" for h in pivot.columns], rotation=45)
+    ax.set_title("Collision Frequency by Hour of Day and Day of Week", fontsize=13, pad=12)
+    ax.set_xlabel("Hour of Day", fontsize=11)
+    ax.set_ylabel("Day of Week", fontsize=11)
+    plt.tight_layout()
+    plt.savefig(FIG_DIR / "02_hourday_heatmap.png", bbox_inches="tight")
+    plt.close()
+    print("Figure 2 saved: 02_hourday_heatmap.png")
+
+    # -----------------------------------------------------------------------
+    # Figure 3 -- Severity by speed limit (count + proportion)
+    # -----------------------------------------------------------------------
+    df_sp = df.dropna(subset=["speed_limit", "collision_severity"]).copy()
+    df_sp["speed_limit"] = df_sp["speed_limit"].astype(int)
+    valid_speeds = [20, 30, 40, 50, 60, 70]
+    df_sp = df_sp[df_sp["speed_limit"].isin(valid_speeds)]
+
+    pivot_sp     = df_sp.groupby(["speed_limit", "collision_severity"]).size().unstack(fill_value=0)
+    pivot_sp_pct = pivot_sp.div(pivot_sp.sum(axis=1), axis=0) * 100
+
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 5))
+    sev_colors = ["#d62728", "#ff7f0e", "#2ca02c"]
+    pivot_sp_long = pivot_sp.reset_index().melt(id_vars="speed_limit",
+                                                var_name="severity", value_name="count")
+    pivot_sp_long["severity"] = pivot_sp_long["severity"].map({1: "Fatal", 2: "Serious", 3: "Slight"})
+    sns.barplot(data=pivot_sp_long, x="speed_limit", y="count", hue="severity",
+                palette={"Fatal": "#d62728", "Serious": "#ff7f0e", "Slight": "#2ca02c"},
+                edgecolor="black", linewidth=0.5, ax=ax1)
+    ax1.set_title("Collision Count by Speed Limit and Severity", fontsize=12)
+    ax1.set_xlabel("Speed Limit (mph)", fontsize=11)
+    ax1.set_ylabel("Number of Collisions", fontsize=11)
+    ax1.legend(title="Severity")
+
+    pivot_sp_pct_long = pivot_sp_pct.reset_index().melt(id_vars="speed_limit",
+                                                        var_name="severity", value_name="pct")
+    pivot_sp_pct_long["severity"] = pivot_sp_pct_long["severity"].map(
+        {1: "Fatal", 2: "Serious", 3: "Slight"})
+    bottom = np.zeros(len(pivot_sp_pct))
+    for sev, color in zip(["Fatal", "Serious", "Slight"], sev_colors):
+        vals = pivot_sp_pct_long[pivot_sp_pct_long["severity"] == sev]["pct"].values
+        ax2.bar(pivot_sp_pct.index.astype(str), vals, bottom=bottom,
+                color=color, edgecolor="black", linewidth=0.5, label=sev)
+        bottom += vals
+    ax2.set_title("Severity Proportion by Speed Limit", fontsize=12)
+    ax2.set_xlabel("Speed Limit (mph)", fontsize=11)
+    ax2.set_ylabel("Percentage (%)", fontsize=11)
+    ax2.legend(title="Severity")
+    plt.suptitle("Collision Severity vs Speed Limit", fontsize=13, y=1.01)
+    plt.tight_layout()
+    plt.savefig(FIG_DIR / "03_severity_by_speed.png", bbox_inches="tight")
+    plt.close()
+    print("Figure 3 saved: 03_severity_by_speed.png")
+
+    # -----------------------------------------------------------------------
+    # Figure 4 -- Severity by light conditions
+    # -----------------------------------------------------------------------
+    light_labels_map = {
+        1: "Daylight", 4: "Dark (lit)", 5: "Dark (unlit)",
+        6: "Dark (no light)", 7: "Dark (lighting unknown)",
+    }
+    df_lt = df.dropna(subset=["light_conditions", "collision_severity"]).copy()
+    df_lt["light_label"] = df_lt["light_conditions"].map(light_labels_map).fillna("Other")
+    pivot_lt     = df_lt.groupby(["light_label", "collision_severity"]).size().unstack(fill_value=0)
+    pivot_lt_pct = pivot_lt.div(pivot_lt.sum(axis=1), axis=0) * 100
+
+    fig, ax = plt.subplots(figsize=(12, 5))
+    bottom = np.zeros(len(pivot_lt_pct))
+    for sev, color, label in zip([1, 2, 3], ["#d62728", "#ff7f0e", "#2ca02c"],
+                                  ["Fatal", "Serious", "Slight"]):
+        if sev in pivot_lt_pct.columns:
+            vals = pivot_lt_pct[sev].values
+            ax.bar(pivot_lt_pct.index, vals, bottom=bottom,
+                   color=color, edgecolor="black", linewidth=0.5, label=label)
+            bottom += vals
+    ax.set_title("Collision Severity Distribution by Light Conditions", fontsize=13, pad=12)
+    ax.set_xlabel("Light Conditions", fontsize=11)
+    ax.set_ylabel("Percentage (%)", fontsize=11)
+    ax.legend(title="Severity", loc="upper right")
+    ax.tick_params(axis="x", rotation=30)
+    sns.despine(ax=ax)
+    plt.tight_layout()
+    plt.savefig(FIG_DIR / "04_severity_by_light.png", bbox_inches="tight")
+    plt.close()
+    print("Figure 4 saved: 04_severity_by_light.png")
+
+    # -----------------------------------------------------------------------
+    # Figure 5 -- Severity by road surface conditions
+    # -----------------------------------------------------------------------
+    surface_labels_map = {
+        1: "Dry", 2: "Wet/Damp", 3: "Snow", 4: "Frost/Ice",
+        5: "Flood", 6: "Oil/Diesel", 7: "Mud",
+    }
+    df_rs = df.dropna(subset=["road_surface_conditions", "collision_severity"]).copy()
+    df_rs["surface_label"] = df_rs["road_surface_conditions"].map(surface_labels_map).fillna("Other")
+    pivot_rs     = df_rs.groupby(["surface_label", "collision_severity"]).size().unstack(fill_value=0)
+    pivot_rs_pct = pivot_rs.div(pivot_rs.sum(axis=1), axis=0) * 100
+
+    fig, ax = plt.subplots(figsize=(11, 5))
+    bottom = np.zeros(len(pivot_rs_pct))
+    for sev, color, label in zip([1, 2, 3], ["#d62728", "#ff7f0e", "#2ca02c"],
+                                  ["Fatal", "Serious", "Slight"]):
+        if sev in pivot_rs_pct.columns:
+            vals = pivot_rs_pct[sev].values
+            ax.bar(pivot_rs_pct.index, vals, bottom=bottom,
+                   color=color, edgecolor="black", linewidth=0.5, label=label)
+            bottom += vals
+    ax.set_title("Collision Severity Distribution by Road Surface Conditions", fontsize=13, pad=12)
+    ax.set_xlabel("Road Surface Condition", fontsize=11)
+    ax.set_ylabel("Percentage (%)", fontsize=11)
+    ax.legend(title="Severity", loc="upper right")
+    ax.tick_params(axis="x", rotation=30)
+    sns.despine(ax=ax)
+    plt.tight_layout()
+    plt.savefig(FIG_DIR / "05_severity_by_surface.png", bbox_inches="tight")
+    plt.close()
+    print("Figure 5 saved: 05_severity_by_surface.png")
+
+    # -----------------------------------------------------------------------
+    # Figure 6 -- Severity by Open-Meteo weather code
+    # -----------------------------------------------------------------------
+    def weathercode_to_label(code):
+        code = int(code)
+        if code == 0:                return "Clear"
+        elif code in range(1, 4):    return "Partly Cloudy"
+        elif code in range(45, 50):  return "Foggy"
+        elif code in range(51, 68):  return "Rainy"
+        elif code in range(71, 78):  return "Snow"
+        elif code in range(80, 83):  return "Rain Showers"
+        elif code in range(95, 100): return "Thunderstorm"
+        else:                        return "Overcast/Other"
+
+    df_wc = df.dropna(subset=["weathercode", "collision_severity"]).copy()
+    df_wc["weather_label"] = df_wc["weathercode"].apply(weathercode_to_label)
+    pivot_wc     = df_wc.groupby(["weather_label", "collision_severity"]).size().unstack(fill_value=0)
+    pivot_wc_pct = pivot_wc.div(pivot_wc.sum(axis=1), axis=0) * 100
+
+    fig, ax = plt.subplots(figsize=(12, 5))
+    bottom = np.zeros(len(pivot_wc_pct))
+    for sev, color, label in zip([1, 2, 3], ["#d62728", "#ff7f0e", "#2ca02c"],
+                                  ["Fatal", "Serious", "Slight"]):
+        if sev in pivot_wc_pct.columns:
+            vals = pivot_wc_pct[sev].values
+            ax.bar(pivot_wc_pct.index, vals, bottom=bottom,
+                   color=color, edgecolor="black", linewidth=0.5, label=label)
+            bottom += vals
+    ax.set_title("Collision Severity by Weather Conditions (Open-Meteo Sample)", fontsize=13, pad=12)
+    ax.set_xlabel("Weather Condition", fontsize=11)
+    ax.set_ylabel("Percentage (%)", fontsize=11)
+    ax.legend(title="Severity", loc="upper right")
+    ax.tick_params(axis="x", rotation=30)
+    sns.despine(ax=ax)
+    plt.tight_layout()
+    plt.savefig(FIG_DIR / "06_weather_vs_severity.png", bbox_inches="tight")
+    plt.close()
+    print("Figure 6 saved: 06_weather_vs_severity.png")
+
+    # -----------------------------------------------------------------------
+    # Figure 7 -- Driver age KDE by severity
+    # -----------------------------------------------------------------------
+    fig, ax = plt.subplots(figsize=(10, 5))
+    colors_sev = {1: "#d62728", 2: "#ff7f0e", 3: "#2ca02c"}
+    labels_sev = {1: "Fatal", 2: "Serious", 3: "Slight"}
+    for sev in [1, 2, 3]:
+        subset = df[(df["collision_severity"] == sev) & df["mean_driver_age"].notnull()]["mean_driver_age"]
+        if len(subset) > 10:
+            sns.kdeplot(subset, ax=ax, color=colors_sev[sev],
+                        label=labels_sev[sev], linewidth=2, fill=False)
+    ax.set_title("Driver Age Distribution by Collision Severity", fontsize=13, pad=12)
+    ax.set_xlabel("Mean Driver Age (years)", fontsize=11)
+    ax.set_ylabel("Density", fontsize=11)
+    ax.set_xlim(16, 90)
+    ax.legend(title="Severity")
+    sns.despine(ax=ax)
+    plt.tight_layout()
+    plt.savefig(FIG_DIR / "07_driver_age_severity.png", bbox_inches="tight")
+    plt.close()
+    print("Figure 7 saved: 07_driver_age_severity.png")
+
+# ===========================================================================
+# Entry point
+# ===========================================================================
+
+if __name__ == "__main__":
+    print("Current database location:", DB_PATH)
+    print("Database exists:", DB_PATH.exists())
+
+    if not DB_PATH.exists():
+        print("ERROR: collisions.db not found.")
+        print("Run 'python run.py --gathering' then 'python run.py' before running analyse.py.")
+    else:
+        analysis()
+        print("analyse.py complete.")
