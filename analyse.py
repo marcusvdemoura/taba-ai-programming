@@ -583,6 +583,64 @@ def analysis():
     plt.close()
     print("Figure 9 saved: 09_roc_curves.png")
 
+    # -----------------------------------------------------------------------
+    # Error analysis and subgroup analysis (Random Forest)
+    # -----------------------------------------------------------------------
+    print("\n" + "=" * 60)
+    print("ERROR ANALYSIS")
+    print("=" * 60)
+
+    test_df = X_test.copy()
+    test_df["true_severity"]      = y_test.values
+    test_df["predicted_severity"] = y_pred_rf
+
+    fatal_true  = test_df[test_df["true_severity"] == 1]
+    fatal_wrong = fatal_true[fatal_true["predicted_severity"] != 1]
+    print(f"Fatal collisions in test set:    {len(fatal_true)}")
+    print(f"Fatal collisions misclassified:  {len(fatal_wrong)} "
+          f"({len(fatal_wrong) / max(len(fatal_true), 1) * 100:.1f}%)")
+    print(f"Misclassified as:\n{fatal_wrong['predicted_severity'].value_counts()}")
+
+    print("\nSubgroup Analysis: Urban vs Rural")
+    if "is_urban" in test_df.columns:
+        for val, label in [(1, "Urban"), (0, "Rural")]:
+            mask = test_df["is_urban"] == str(val)
+            if mask.sum() > 0:
+                f1 = f1_score(test_df.loc[mask, "true_severity"],
+                              test_df.loc[mask, "predicted_severity"],
+                              average="weighted", zero_division=0)
+                print(f"  {label}: n={mask.sum():,}, weighted F1={f1:.4f}")
+
+    print("\nSubgroup Analysis: Speed Limit")
+    if "speed_limit" in test_df.columns:
+        for speed in [30, 60, 70]:
+            mask = test_df["speed_limit"] == speed
+            if mask.sum() > 50:
+                f1 = f1_score(test_df.loc[mask, "true_severity"],
+                              test_df.loc[mask, "predicted_severity"],
+                              average="weighted", zero_division=0)
+                print(f"  Speed {speed}mph: n={mask.sum():,}, weighted F1={f1:.4f}")
+
+    # -----------------------------------------------------------------------
+    # Store all model metrics in model_results table
+    # -----------------------------------------------------------------------
+    all_metrics = [lr_metrics, rf_metrics, gb_metrics]
+    metrics_df  = pd.DataFrame(all_metrics)
+    metrics_df.to_sql("model_results", conn, if_exists="replace", index=False)
+
+    stored = pd.read_sql("SELECT model_name, accuracy, f1_weighted FROM model_results", conn)
+    print("\nmodel_results table stored:")
+    print(stored.to_string(index=False))
+
+    assert len(stored) == 3, f"Expected 3 model results, got {len(stored)}"
+    print("Validation passed: 3 model results stored.")
+
+    conn.commit()
+    conn.close()
+    print("\nSection 3 complete. All figures in outputs/figures/, "
+          "metrics in outputs/results/, models serialised to outputs/results/.")
+
+
 # ===========================================================================
 # Entry point
 # ===========================================================================
