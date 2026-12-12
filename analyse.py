@@ -622,6 +622,49 @@ def analysis():
                 print(f"  Speed {speed}mph: n={mask.sum():,}, weighted F1={f1:.4f}")
 
     # -----------------------------------------------------------------------
+    # Key quantitative findings for the research question
+    # Which factors contribute most to fatal and serious outcomes...
+    # -----------------------------------------------------------------------
+    print("\n" + "=" * 60)
+    print("KEY QUANTITATIVE FINDINGS")
+    print("=" * 60)
+
+    # Fatal rate by speed limit
+    if "speed_limit" in df.columns and "collision_severity" in df.columns:
+        print("\nFatal collision rate by speed limit:")
+        df_sp_fatal = df.dropna(subset=["speed_limit", "collision_severity"]).copy()
+        df_sp_fatal["speed_limit"] = df_sp_fatal["speed_limit"].astype(int)
+        for speed in [30, 60, 70]:
+            group = df_sp_fatal[df_sp_fatal["speed_limit"] == speed]
+            if len(group) > 0:
+                fatal_rate = (group["collision_severity"] == 1).sum() / len(group) * 100
+                print(f"  {speed}mph: {fatal_rate:.2f}%  (n={len(group):,})")
+
+    # Fatal rate by light conditions
+    if "light_conditions" in df.columns:
+        print("\nFatal collision rate by light conditions:")
+        light_map = {1: "Daylight", 4: "Dark (lit)", 5: "Dark (unlit)", 6: "Dark (no light)"}
+        df_lt_fatal = df.dropna(subset=["light_conditions", "collision_severity"]).copy()
+        for code, label in light_map.items():
+            group = df_lt_fatal[df_lt_fatal["light_conditions"] == code]
+            if len(group) > 0:
+                fatal_rate = (group["collision_severity"] == 1).sum() / len(group) * 100
+                print(f"  {label}: {fatal_rate:.2f}%  (n={len(group):,})")
+
+    # Model comparison - best vs baseline
+    print("\nModel performance summary (test set):")
+    print(f"  Baseline  - Logistic Regression  weighted F1: {lr_metrics['f1_weighted']:.4f}")
+    print(f"  Main      - Random Forest        weighted F1: {rf_metrics['f1_weighted']:.4f}")
+    print(f"  Alternate - Gradient Boosting    weighted F1: {gb_metrics['f1_weighted']:.4f}")
+    best_model = max([lr_metrics, rf_metrics, gb_metrics], key=lambda x: x["f1_weighted"])
+    improvement = (best_model["f1_weighted"] - lr_metrics["f1_weighted"]) / lr_metrics["f1_weighted"] * 100
+    print(f"  Best model ({best_model['model_name']}) improves over baseline by {improvement:.1f}%")
+    print(f"  Fatal F1  - LR: {lr_metrics['f1_fatal']:.4f} | "
+          f"RF: {rf_metrics['f1_fatal']:.4f} | "
+          f"GB: {gb_metrics['f1_fatal']:.4f}")
+
+    
+    # -----------------------------------------------------------------------
     # Store all model metrics in model_results table
     # -----------------------------------------------------------------------
     all_metrics = [lr_metrics, rf_metrics, gb_metrics]
@@ -641,5 +684,5 @@ def analysis():
           "metrics in outputs/results/, models serialised to outputs/results/.")
 
 
-# analysis() is called from run.py via: python run.py --analysis
+# analysis() is called from run.py via: python run.py --analyse
 # Do not run this file directly.
