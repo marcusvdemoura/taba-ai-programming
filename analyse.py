@@ -641,17 +641,5 @@ def analysis():
           "metrics in outputs/results/, models serialised to outputs/results/.")
 
 
-# ===========================================================================
-# Entry point
-# ===========================================================================
-
-if __name__ == "__main__":
-    print("Current database location:", DB_PATH)
-    print("Database exists:", DB_PATH.exists())
-
-    if not DB_PATH.exists():
-        print("ERROR: collisions.db not found.")
-        print("Run 'python run.py --gathering' then 'python run.py' before running analyse.py.")
-    else:
-        analysis()
-        print("analyse.py complete.")
+# analysis() is called from run.py via: python run.py --analysis
+# Do not run this file directly.

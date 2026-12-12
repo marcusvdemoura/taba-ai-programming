@@ -896,6 +896,12 @@ if __name__ == '__main__':
     get_parser.add_argument('--gathering', action='store_true',
                             help='Run Section 1 of the database setup first before processing; This requires a fresh clean database.')
 
+    get_parser.add_argument('--processing', action='store_true',
+                            help='Run Section 2: data cleaning, integration, feature engineering and validation.')
+
+    get_parser.add_argument('--analyse', action='store_true',
+                            help='Run Section 3: EDA visualisations, ML models and evaluation. Requires Section 2 to have been run first.')
+    
     get_args = get_parser.parse_args()
 
     print("The current database location is:", database_file_path)
@@ -907,11 +913,23 @@ if __name__ == '__main__':
             get_parser.error(
                 "The following database already exists. Please back up and move it outside of the road_collision project before using --gathering.")
         data_gathering()
-    else:
+    elif get_args.processing:
+        if not os.path.exists(database_file_path):
+            get_parser.error(
+                "Database not found. Run 'python run.py --gathering' first.")
         processing_data()
+        print("Section 2 is completed successfully. The analytical_table is available for Section 3.")
 
-        print("Section 2 is complete successfully. The analytical_table is available for Section 3.")
+    elif get_args.analyse:
+        if not os.path.exists(database_file_path):
+            get_parser.error(
+                "Database not found. Run 'python run.py --gathering' then 'python run.py --processing' before using --analyse.")
+        from analyse import analysis
+        analysis()
+        print("Section 3 complete. All figures and model results saved.")
 
+    else:
+        get_parser.print_help()
 
 
 
