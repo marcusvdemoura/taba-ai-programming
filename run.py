@@ -570,33 +570,61 @@ def processing_data():
             # Cleaning the data and time columns
             # This will standardises the date format and removes the hour based on each collision
 
-            collisions['parsed_date'] = pd.to_datetime(collisions['date'], format="%d/%m/%Y", errors="coerce")
-            collisions['parsed_date'] = collisions['parsed_date'].fillna(
-                pd.to_datetime(collisions['date'], format="%Y-%m-%d", errors="coerce"))
+        collisions['parsed_date'] = pd.to_datetime(collisions['date'], format="%d/%m/%Y", errors="coerce")
+        collisions['parsed_date'] = collisions['parsed_date'].fillna(
+            pd.to_datetime(collisions['date'], format="%Y-%m-%d", errors="coerce"))
 
-            getting_times = pd.to_datetime(collisions['time'], format="%H:%M", errors="coerce")
+        getting_times = pd.to_datetime(collisions['time'], format="%H:%M", errors="coerce")
 
-            collisions['hour'] = getting_times.dt.hour
+        collisions['hour'] = getting_times.dt.hour
 
-            # Validating the collision records for collision
-            # This will remove the records within the invalid severity codes and invalid dates
+        # Validating the collision records for collision
+        # This will remove the records within the invalid severity codes and invalid dates
 
-            get_auditing['invalid_dates'] = int(collisions.parsed_date.isna().sum())
-            get_auditing['invalid_times'] = int(getting_times.isna().sum())
+        get_auditing['invalid_dates'] = int(collisions.parsed_date.isna().sum())
+        get_auditing['invalid_times'] = int(getting_times.isna().sum())
 
-            find_valid = collisions.collision_severity.isin([1, 2, 3]) & collisions.parsed_date.notna()
+        find_valid = collisions.collision_severity.isin([1, 2, 3]) & collisions.parsed_date.notna()
 
-            get_auditing['rejected_collisions'] = int((~find_valid).sum())
+        get_auditing['rejected_collisions'] = int((~find_valid).sum())
 
-            collisions = collisions.loc[find_valid].copy()
+        collisions = collisions.loc[find_valid].copy()
 
-            # Validating driver and casualty ages
-            # Replacing the ages outside within the accepted range within 0 to 120 with the missing values
+        # Speed limit validation — only standard UK speed limits are valid
+        # Other values indicate data entry errors and are set to NaN
 
-            for raw_road_traffic_accidents_df, column_name in [(vehicles, 'age_of_driver'),
-                                                               (casualties, 'age_of_casualty')]:
-                raw_road_traffic_accidents_df[column_name] = raw_road_traffic_accidents_df[column_name].where(
-                    raw_road_traffic_accidents_df[column_name].between(0, 120))
+        valid_speed_limits = [20, 30, 40, 50, 60, 70]
+        if 'speed_limit' in collisions.columns:
+            invalid_speed_count = (~collisions['speed_limit'].isin(valid_speed_limits) &
+                                   collisions['speed_limit'].notna()).sum()
+            collisions['speed_limit'] = collisions['speed_limit'].where(
+                collisions['speed_limit'].isin(valid_speed_limits))
+            get_auditing['invalid_speed_limits'] = int(invalid_speed_count)
+
+        # Age clipping — domain-appropriate ranges
+        # UK minimum driving age is 16; values outside range indicate data entry errors.
+        # Clipped rather than dropped to retain the collision record.
+
+        if 'age_of_driver' in vehicles.columns:
+            vehicles['age_of_driver'] = vehicles['age_of_driver'].clip(lower=16, upper=100)
+
+        if 'age_of_casualty' in casualties.columns:
+            casualties['age_of_casualty'] = casualties['age_of_casualty'].clip(lower=0, upper=100)
+
+        # Drop columns with more than 50% missing values
+        # Imputing heavily missing columns introduces more noise than signal.
+
+        high_missing_threshold = 0.50
+        dropped_columns = []
+        for cleaning_df, cleaning_name in [(collisions, 'collisions'),
+                                           (vehicles, 'vehicles'),
+                                           (casualties, 'casualties')]:
+            high_missing = cleaning_df.columns[cleaning_df.isnull().mean() > high_missing_threshold].tolist()
+            if high_missing:
+                cleaning_df.drop(columns=high_missing, inplace=True)
+                dropped_columns.extend(high_missing)
+                print(f"Dropped from {cleaning_name} (>50% missing): {high_missing}")
+        get_auditing['dropped_high_missing_columns'] = dropped_columns
 
 
     # =====================================================================================================

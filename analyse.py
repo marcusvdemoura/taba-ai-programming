@@ -1,6 +1,6 @@
 # =============================================================================
 # analyse.py
-# Part 3: Exploratory Data Analysis
+# Part 3: Exploratory Data Analysis,Machine Learning and Evaluation
 #
 # Prerequisites:
 #   run.py --gathering   must be run first  (creates collisions.db)
@@ -53,7 +53,7 @@ RES_DIR     = pathlib.Path(folder) / "outputs" / "results"
 
 
 # ===========================================================================
-# SECTION 3: Exploratory Analysis
+# SECTION 3: Exploratory Analysis, Machine Learning and Evaluation
 # ===========================================================================
 
 def analysis():
