@@ -677,7 +677,74 @@ def analysis():
 
     assert len(stored) == 3, f"Expected 3 model results, got {len(stored)}"
     print("Validation passed: 3 model results stored.")
+    
+    # -----------------------------------------------------------------------
+    # Prediction demo - decision support demonstration
+    # Shows the best model predicting severity for 3 hypothetical collisions
+    # Features with no value (e.g. weather enrichment) are set to NaN so the
+    # pipeline's SimpleImputer handles them exactly as it does for real records.
+    # -----------------------------------------------------------------------
+    print("\n" + "=" * 60)
+    print("PREDICTION DEMO - DECISION SUPPORT")
+    print("=" * 60)
 
+    severity_labels = {1: "FATAL", 2: "SERIOUS", 3: "SLIGHT"}
+
+    scenarios = [
+        {
+            "description": "Scenario A: 70mph rural road, dark unlit, wet surface, Friday evening",
+            "speed_limit": 70, "number_of_vehicles": 2, "number_of_casualties": 1,
+            "hour": 22, "day_of_week": 6, "mean_driver_age": 28.0, "casualty_count": 1,
+            "temperature_2m": np.nan, "precipitation": np.nan, "windspeed_10m": np.nan,
+            "road_type": 2, "light_conditions": 5, "weather_conditions": 2,
+            "road_surface_conditions": 2, "urban_or_rural_area": 2,
+            "hour_bucket": "Evening", "is_weekend": 0, "season": "Autumn",
+            "road_class_simplified": "A", "is_urban": 0,
+            "pedestrian_flag": 0, "hgv_flag": 0, "dominant_vehicle_type": 9,
+        },
+        {
+            "description": "Scenario B: 30mph urban road, daylight, dry surface, Monday morning",
+            "speed_limit": 30, "number_of_vehicles": 2, "number_of_casualties": 1,
+            "hour": 9, "day_of_week": 2, "mean_driver_age": 42.0, "casualty_count": 1,
+            "temperature_2m": np.nan, "precipitation": np.nan, "windspeed_10m": np.nan,
+            "road_type": 6, "light_conditions": 1, "weather_conditions": 1,
+            "road_surface_conditions": 1, "urban_or_rural_area": 1,
+            "hour_bucket": "Morning", "is_weekend": 0, "season": "Spring",
+            "road_class_simplified": "B", "is_urban": 1,
+            "pedestrian_flag": 0, "hgv_flag": 0, "dominant_vehicle_type": 9,
+        },
+        {
+            "description": "Scenario C: 60mph rural road, dark lit, icy surface, HGV involved",
+            "speed_limit": 60, "number_of_vehicles": 2, "number_of_casualties": 2,
+            "hour": 3, "day_of_week": 7, "mean_driver_age": 51.0, "casualty_count": 2,
+            "temperature_2m": np.nan, "precipitation": np.nan, "windspeed_10m": np.nan,
+            "road_type": 2, "light_conditions": 4, "weather_conditions": 5,
+            "road_surface_conditions": 4, "urban_or_rural_area": 2,
+            "hour_bucket": "Night", "is_weekend": 1, "season": "Winter",
+            "road_class_simplified": "A", "is_urban": 0,
+            "pedestrian_flag": 0, "hgv_flag": 1, "dominant_vehicle_type": 20,
+        },
+    ]
+
+    best_pipeline = rf_grid.best_estimator_
+    for scenario in scenarios:
+        desc = scenario.pop("description")
+        scenario_df = pd.DataFrame([scenario])
+        for col in categorical_features:
+            if col in scenario_df.columns:
+                scenario_df[col] = scenario_df[col].astype(str)
+        # Align columns to what the pipeline expects
+        for col in feature_cols:
+            if col not in scenario_df.columns:
+                scenario_df[col] = np.nan
+        scenario_df = scenario_df[feature_cols]
+        pred = best_pipeline.predict(scenario_df)[0]
+        proba = best_pipeline.predict_proba(scenario_df)[0]
+        print(f"\n{desc}")
+        print(f"  Predicted severity: {pred} — {severity_labels[pred]}")
+        print(f"  Probabilities - Fatal: {proba[0]:.3f} | Serious: {proba[1]:.3f} | Slight: {proba[2]:.3f}")
+
+    
     conn.commit()
     conn.close()
     print("\nSection 3 complete. All figures in outputs/figures/, "
