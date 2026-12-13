@@ -622,6 +622,36 @@ def analysis():
                 print(f"  Speed {speed}mph: n={mask.sum():,}, weighted F1={f1:.4f}")
 
     # -----------------------------------------------------------------------
+    # Weather-enriched subgroup analysis
+    # Compares model performance on the ~3,000 weather-enriched records vs the 
+    # full dataset,checking whether weather features add predictive value.
+    # -----------------------------------------------------------------------
+    print("\n" + "=" * 60)
+    print("WEATHER-ENRICHED SUBGROUP ANALYSIS")
+    print("=" * 60)
+
+    weather_cols = ["temperature_2m", "precipitation", "windspeed_10m", "weathercode"]
+    enriched_mask = X_test[weather_cols].notna().all(axis=1)
+    not_enriched_mask = ~enriched_mask
+
+    print(f"\nTest set breakdown:")
+    print(f"  Weather-enriched records : {enriched_mask.sum():,}")
+    print(f"  Non-enriched records     : {not_enriched_mask.sum():,}")
+
+    for label, mask in [("Weather-enriched", enriched_mask),
+                         ("Non-enriched",     not_enriched_mask)]:
+        if mask.sum() > 50:
+            f1 = f1_score(y_test[mask], y_pred_rf[mask],
+                          average="weighted", zero_division=0)
+            f1_fatal = f1_score(y_test[mask], y_pred_rf[mask],
+                                average=None, labels=[1, 2, 3],
+                                zero_division=0)[0]
+            print(f"\n  {label} (n={mask.sum():,}):")
+            print(f"    Weighted F1 : {f1:.4f}")
+            print(f"    Fatal F1    : {f1_fatal:.4f}")
+
+
+    # -----------------------------------------------------------------------
     # Key quantitative findings for the research question
     # Which factors contribute most to fatal and serious outcomes...
     # -----------------------------------------------------------------------
