@@ -630,7 +630,7 @@ def analysis():
     print("WEATHER-ENRICHED SUBGROUP ANALYSIS")
     print("=" * 60)
 
-    weather_cols = ["temperature_2m", "precipitation", "windspeed_10m", "weathercode"]
+    weather_cols = ["temperature_2m", "precipitation", "windspeed_10m"]
     enriched_mask = X_test[weather_cols].notna().all(axis=1)
     not_enriched_mask = ~enriched_mask
 
