@@ -24,7 +24,7 @@ for machine learning and collision severity collision.
 ### Install the following required Python Package
 
 ```bash
-cd /home/marcus/nci/programming_for_ai/assignments/taba2/taba-ai-programming
+cd {application-location}
 
 # Run the following commands if you don't have requests or pandas
 python -m pip install requests
